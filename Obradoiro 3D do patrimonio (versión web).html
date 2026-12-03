@@ -1,0 +1,793 @@
+<!DOCTYPE html>
+<html lang="gl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Obradoiro 3D do patrimonio</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@600;800&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE: obradoiro práctico para profesorado; claro, directo, sen adornos.
+   IDEA: unha ficha de inventario de patrimonio onde a peza é o modelo vivo.
+   PICTURE: o visor 3D, grande, coa peza sobre paisaxe, mesa ou a túa foto.
+   COLOUR and TYPE: azul atlántico dominante, granito de apoio, amarelo liquen de acento; Archivo + Inter.
+   LAYOUT: banda de título, visor + barra de escena á esquerda, ficha de controis á dereita; apilado en móbil. */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0b1618);--ink:light-dark(#122220,#e6eeec);--muted:light-dark(#56645f,#9db0aa);--line:light-dark(#d8dfdc,#23373a);--soft:light-dark(#f1f4f2,#112224);--atl:#0e4a4f;--atl2:light-dark(#0e4a4f,#5fb3b0);--lic:#e3b52c;--ok:light-dark(#2f7d4f,#6fcf97);--warn:light-dark(#a3570f,#f2b25c)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2{font-family:Archivo,Inter,sans-serif;margin:0;line-height:1.05;text-wrap:balance}
+.top{background:var(--atl);color:#fff;padding:22px max(4vw,16px) 20px}
+.top h1{font-size:clamp(26px,3.6vw,40px);font-weight:800}
+.top h1 span{color:var(--lic)}
+.top p{margin:8px 0 0;max-width:70ch;color:#d6e7e5}
+.app{display:grid;grid-template-columns:minmax(0,1.65fr) minmax(0,1fr);gap:0;max-width:1440px;margin:0 auto}
+.stage{padding:18px 0 18px max(4vw,16px)}
+.view{position:relative;height:clamp(360px,68vh,700px);border-radius:14px;overflow:hidden;background:#cfdde3}
+.view canvas,.view img{position:absolute;inset:0;width:100%;height:100%;display:block}
+.view img{object-fit:cover;display:none}
+.view canvas{touch-action:none;cursor:grab}
+.cap{position:absolute;left:12px;bottom:12px;right:12px;max-width:520px;background:rgba(11,22,24,.82);color:#fff;border-radius:10px;padding:10px 14px;font-size:14px;line-height:1.4}
+.cap b{color:var(--lic);margin-right:6px}
+@media(max-width:600px){.hint{display:none}}
+.hint{position:absolute;top:10px;left:12px;font-size:13px;color:#fff;background:rgba(11,22,24,.55);padding:4px 10px;border-radius:99px}
+.empty{position:absolute;inset:0;display:none;place-items:center;text-align:center;padding:24px;color:#20373a;font-weight:600}
+.bar{display:flex;flex-wrap:wrap;gap:10px 14px;align-items:center;margin-top:12px}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.seg button{border:0;border-right:1px solid var(--line);border-radius:0;background:transparent}
+.seg button:last-child{border-right:0}
+button,.file{font:inherit;font-size:15px;min-height:44px;padding:8px 14px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink);cursor:pointer}
+button[aria-pressed=true]{background:var(--atl);color:#fff;border-color:var(--atl)}
+button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible,.file:focus-within{outline:3px solid var(--lic);outline-offset:2px}
+button:disabled{opacity:.5;cursor:wait}
+.tog{display:inline-flex;align-items:center;gap:8px;min-height:44px;font-size:15px;cursor:pointer}
+.tog input{width:20px;height:20px;accent-color:var(--atl)}
+.rng{display:flex;align-items:center;gap:10px;font-size:15px}
+.rng input{width:150px;accent-color:var(--atl)}
+.rng output{min-width:4.5em;font-variant-numeric:tabular-nums;font-weight:600}
+.panel{padding:18px max(4vw,16px) 28px 24px}
+.sec{border-top:1px solid var(--line);padding:16px 0}
+.sec:first-child{border-top:0;padding-top:0}
+.sec h2{font-size:18px;font-weight:600;margin-bottom:10px}
+.chips{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.chips button{display:flex;flex-direction:column;align-items:center;gap:4px;padding:10px 6px;font-size:14px}
+.chips svg{width:26px;height:26px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+.params{display:grid;gap:12px}
+.params label{display:grid;gap:4px;font-size:15px}
+.params .row{display:flex;justify-content:space-between;gap:8px}
+.params .row output{font-weight:600;font-variant-numeric:tabular-nums}
+.params label.tog{display:flex}
+.params input[type=range]{width:100%;accent-color:var(--atl);min-height:28px}
+select{font:inherit;font-size:16px;min-height:44px;padding:6px 10px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink)}
+.drop{border:2px dashed var(--line);border-radius:12px;padding:18px;text-align:center;color:var(--muted)}
+.drop.on{border-color:var(--atl2);color:var(--ink)}
+.parts{display:flex;flex-wrap:wrap;gap:6px}
+.parts button{min-height:38px;padding:6px 12px;font-size:14px}
+.checks{list-style:none;margin:0;padding:0;display:grid;gap:6px}
+.checks li{display:grid;grid-template-columns:14px minmax(0,1fr) auto;gap:10px;align-items:center;font-size:15px}
+.checks li::before{content:"";width:10px;height:10px;border-radius:50%;background:var(--ok)}
+.checks li.w::before{background:var(--warn)}
+.checks li.n::before{background:var(--line)}
+.checks span:last-child{font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap}
+textarea{width:100%;min-height:118px;font:inherit;font-size:15px;line-height:1.45;padding:10px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink);resize:vertical}
+.small{font-size:13px;color:var(--muted);margin:6px 0 0}
+.main{background:var(--lic);color:#1d1a0c;border-color:var(--lic);font-weight:600;width:100%}
+.acts{display:flex;gap:8px;margin-top:8px;flex-wrap:wrap}
+.msg{font-size:14px;margin-top:8px;min-height:1.4em}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+@media(max-width:900px){.app{grid-template-columns:minmax(0,1fr)}.stage{padding:14px 16px 0}.panel{padding:14px 16px 28px}.view{height:min(58vh,520px)}}
+@media(max-width:420px){.rng input{width:110px}.seg button{padding:8px 10px;font-size:14px}}
+</style>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+</head>
+<body>
+<header class="top">
+  <h1>Obradoiro 3D do <span>patrimonio</span></h1>
+  <p>Xera unha peza, revísaa como se estivese en realidade aumentada e descarga o paquete para MyWebAR, model-viewer ou a impresora 3D.</p>
+</header>
+<main class="app">
+  <section class="stage" aria-label="Visor 3D">
+    <div class="view" id="view">
+      <img id="photo" alt="">
+      <canvas id="c" role="img" aria-label="Visor 3D do modelo"></canvas>
+      <div class="empty" id="empty">Abre un ficheiro .glb no panel para revisalo aquí.</div>
+      <div class="hint">Arrastra para xirar · belisca ou usa a roda para achegar</div>
+      <div class="cap" id="cap" aria-live="polite">Toca unha parte do modelo para ver como se chama.</div>
+    </div>
+    <div class="bar">
+      <div class="seg" role="group" aria-label="Escena">
+        <button data-scene="paisaxe" aria-pressed="true">Paisaxe</button>
+        <button data-scene="mesa" aria-pressed="false">Mesa (RA simulada)</button>
+        <button data-scene="foto" aria-pressed="false">A túa foto</button>
+      </div>
+      <input type="file" id="photoIn" accept="image/*" class="sr" aria-label="Escoller foto de fondo">
+      <label class="rng" id="cmWrap" hidden>Tamaño <input type="range" id="cm" min="10" max="60" step="1" value="25"><output id="cmOut">25 cm</output></label>
+      <label class="rng">Hora <input type="range" id="hour" min="6" max="22" step="0.5" value="13"><output id="hourOut">13:00</output></label>
+      <label class="tog"><input type="checkbox" id="ref" checked> <span id="refLbl">Persoa de 1,70 m</span></label>
+      <label class="tog"><input type="checkbox" id="spin"> Xirar só</label>
+      <label class="tog"><input type="checkbox" id="tactil"> Maqueta táctil</label>
+      <button id="shot">Captura (.png)</button>
+    </div>
+    <p class="small" id="sceneNote">Paisaxe: o modelo a tamaño real, coa persoa como referencia de escala.</p>
+  </section>
+  <aside class="panel" aria-label="Ficha do modelo">
+    <div class="sec">
+      <h2>Elemento</h2>
+      <div class="chips" id="chips">
+        <button data-type="horreo"><svg viewBox="0 0 24 24"><path d="M3 10l9-5 9 5M5 10h14v6H5zM7 16v4M12 16v4M17 16v4"/></svg>Hórreo</button>
+        <button data-type="cruceiro"><svg viewBox="0 0 24 24"><path d="M12 3v14M8 7h8M9 17h6M6 20h12"/></svg>Cruceiro</button>
+        <button data-type="torre"><svg viewBox="0 0 24 24"><path d="M9 21V8h6v13M7 21h10M10 8V5h4v3M12 5V3M9 12l6-2M9 17l6-2"/></svg>Torre</button>
+        <button data-type="castro"><svg viewBox="0 0 24 24"><path d="M3 18c3-5 15-5 18 0M6 15l2-3 2 3M11 13l2-3 2 3M15 16l2-3 2 3"/></svg>Castro</button>
+        <button data-type="petroglifo"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="1.5"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="8.5"/></svg>Petróglifo</button>
+        <button data-type="custom"><svg viewBox="0 0 24 24"><path d="M12 16V4M7 9l5-5 5 5M4 20h16"/></svg>O teu GLB</button>
+      </div>
+      <p class="small" id="aviso"></p>
+    </div>
+    <div class="sec">
+      <h2 id="parTitle">Parámetros</h2>
+      <div class="params" id="params"></div>
+    </div>
+    <div class="sec">
+      <h2>Partes</h2>
+      <div class="parts" id="parts"></div>
+    </div>
+    <div class="sec">
+      <h2>Comprobación para RA</h2>
+      <ul class="checks" id="checks"></ul>
+    </div>
+    <div class="sec">
+      <h2>Texto alternativo</h2>
+      <textarea id="alt" aria-label="Texto alternativo do modelo"></textarea>
+      <div class="acts"><button id="copyAlt">Copiar</button></div>
+      <p class="small">Xérase cos parámetros e podes editalo; vai incluído no paquete.</p>
+    </div>
+    <div class="sec">
+      <h2>Descargar</h2>
+      <button class="main" id="pack">Paquete RA (.zip)</button>
+      <p class="small">Inclúe o modelo .glb para realidade aumentada, o .stl para imprimir a peza táctil (12 cm na dimensión maior), unha páxina index.html con model-viewer lista para GitHub Pages e un ficheiro LEME con instrucións.</p>
+      <div class="msg" id="msg" role="status"></div>
+    </div>
+  </aside>
+</main>
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { GLTFExporter } from 'three/addons/exporters/GLTFExporter.js';
+import { STLExporter } from 'three/addons/exporters/STLExporter.js';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
+// ===== Xeradores de modelos (usa THREE e mergeGeometries do ámbito) =====
+const MATS = {};
+function mat(key, color, rough = 0.9, extra = {}) {
+  if (!MATS[key]) { MATS[key] = new THREE.MeshStandardMaterial({ color, roughness: rough, metalness: 0, ...extra }); MATS[key].name = key; }
+  return MATS[key];
+}
+function rng(seed) {
+  let a = (seed * 2654435761) >>> 0;
+  return () => { a = (a + 0x6D2B79F5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+}
+const box = (w, h, d) => new THREE.BoxGeometry(w, h, d);
+function add(g, geom, material, part, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0) {
+  const m = new THREE.Mesh(geom, material);
+  m.position.set(x, y, z); m.rotation.set(rx, ry, rz);
+  m.userData.part = part; g.add(m); return m;
+}
+// Funde as pezas da mesma parte e material nunha soa malla (menos nodos no GLB)
+function consolidate(g) {
+  g.updateMatrixWorld(true);
+  const buckets = new Map();
+  g.children.forEach(m => {
+    const key = m.userData.part + '|' + m.material.uuid;
+    if (!buckets.has(key)) buckets.set(key, { part: m.userData.part, material: m.material, geoms: [] });
+    let geo = m.geometry.index ? m.geometry.toNonIndexed() : m.geometry.clone();
+    geo.clearGroups();
+    for (const n of Object.keys(geo.attributes)) if (!['position', 'normal', 'uv'].includes(n)) geo.deleteAttribute(n);
+    geo.applyMatrix4(m.matrix);
+    buckets.get(key).geoms.push(geo);
+  });
+  const out = new THREE.Group();
+  for (const b of buckets.values()) {
+    const mesh = new THREE.Mesh(mergeGeometries(b.geoms, false), b.material);
+    mesh.name = b.part; mesh.userData.part = b.part; mesh.castShadow = true; mesh.receiveShadow = true;
+    out.add(mesh);
+  }
+  return out;
+}
+
+function horreo(p) {
+  const g = new THREE.Group();
+  const n = p.tramos, L = n * 1.25, W = 1.15, hp = p.pes, Hc = 1.7, th = 32 * Math.PI / 180;
+  const stone = mat('granito', 0x9c9b93, 0.95), stoneD = mat('granito_escuro', 0x7d7f79, 0.95);
+  const wood = mat('madeira', 0x8a5a33, 0.85), dark = mat('interior', 0x2b231c, 1), tile = mat('tella', 0xa4553a, 0.8);
+  const body = p.caixa === 'pedra' ? stone : wood;
+  for (let i = 0; i <= n; i++) {
+    const x = -L / 2 + i * (L / n);
+    for (const z of [-W / 2 + 0.18, W / 2 - 0.18]) {
+      add(g, box(0.28, hp, 0.28), stone, 'pes', x, hp / 2, z);
+      add(g, box(0.5, 0.1, 0.5), stoneD, 'tornarratos', x, hp + 0.05, z);
+    }
+  }
+  add(g, box(L + 0.3, 0.14, W + 0.1), stone, 'solleira', 0, hp + 0.17, 0);
+  const y0 = hp + 0.24;
+  add(g, box(L - 0.1, Hc - 0.1, W - 0.25), dark, 'caixa', 0, y0 + Hc / 2, 0);
+  for (const z of [-(W / 2 - 0.07), W / 2 - 0.07]) {
+    for (let i = 0; i <= n; i++) add(g, box(0.14, Hc, 0.14), body, 'caixa', -L / 2 + i * (L / n), y0 + Hc / 2, z);
+    add(g, box(L + 0.14, 0.14, 0.16), body, 'caixa', 0, y0 + Hc - 0.07, z);
+    add(g, box(L + 0.14, 0.14, 0.16), body, 'caixa', 0, y0 + 0.07, z);
+    const span = L / n - 0.14, k = p.caixa === 'pedra' ? 3 : 5, sw = span / k * (p.caixa === 'pedra' ? 0.86 : 0.6);
+    for (let i = 0; i < n; i++) for (let j = 0; j < k; j++) {
+      add(g, box(sw, Hc - 0.28, 0.05), body, 'caixa', -L / 2 + i * (L / n) + 0.07 + (j + 0.5) * (span / k), y0 + Hc / 2, z);
+    }
+  }
+  const G = (W / 2 + 0.05) * Math.tan(th);
+  const tri = new THREE.Shape(); tri.moveTo(-W / 2 - 0.05, 0); tri.lineTo(W / 2 + 0.05, 0); tri.lineTo(0, G); tri.closePath();
+  for (const s of [-1, 1]) {
+    add(g, box(0.12, Hc, W - 0.1), stone, 'pinches', s * L / 2, y0 + Hc / 2, 0);
+    const ge = new THREE.ExtrudeGeometry(tri, { depth: 0.14, bevelEnabled: false }); ge.translate(0, 0, -0.07);
+    add(g, ge, stone, 'pinches', s * L / 2, y0 + Hc, 0, 0, Math.PI / 2, 0);
+  }
+  const ridgeY = y0 + Hc + G + 0.06, half = W / 2 + 0.3, sl = half / Math.cos(th);
+  for (const s of [-1, 1]) add(g, box(L + 0.6, 0.08, sl), tile, 'tellado', 0, ridgeY - (half / 2) * Math.tan(th), s * half / 2, s * th, 0, 0);
+  add(g, new THREE.CylinderGeometry(0.07, 0.07, L + 0.6, 10), tile, 'tellado', 0, ridgeY + 0.01, 0, 0, 0, Math.PI / 2);
+  if (p.remates) {
+    add(g, box(0.18, 0.1, 0.18), stone, 'cruz', -L / 2, ridgeY + 0.1, 0);
+    add(g, box(0.08, 0.55, 0.08), stone, 'cruz', -L / 2, ridgeY + 0.42, 0);
+    add(g, box(0.08, 0.08, 0.32), stone, 'cruz', -L / 2, ridgeY + 0.52, 0);
+    add(g, box(0.18, 0.1, 0.18), stone, 'pinaculo', L / 2, ridgeY + 0.1, 0);
+    add(g, new THREE.ConeGeometry(0.1, 0.45, 12), stone, 'pinaculo', L / 2, ridgeY + 0.37, 0);
+    add(g, new THREE.SphereGeometry(0.06, 12, 8), stone, 'pinaculo', L / 2, ridgeY + 0.62, 0);
+  }
+  const alt = `Modelo 3D dun hórreo galego de ${n} tramos, coa caixa de ${p.caixa === 'pedra' ? 'pedra con fendas estreitas' : 'táboas de madeira separadas por fendas'}, elevado sobre ${2 * (n + 1)} pés de pedra rematados en tornarratos e cuberto cun tellado de tella a dúas augas${p.remates ? ', cunha cruz nun extremo e un pináculo no outro' : ''}.`;
+  return { group: g, alt };
+}
+
+function cruceiro(p) {
+  const g = new THREE.Group();
+  const stone = mat('granito', 0x9c9b93, 0.95), stoneL = mat('granito_claro', 0xb1afa6, 0.9);
+  let y = 0;
+  for (let i = 0; i < p.chanzos; i++) { const s = 2.6 - i * 0.5; add(g, box(s, 0.28, s), stone, 'plataforma', 0, y + 0.14, 0); y += 0.28; }
+  add(g, box(0.72, 0.75, 0.72), stoneL, 'pedestal', 0, y + 0.375, 0); y += 0.75;
+  const seg = { cadrado: 4, octogonal: 8, redondo: 24 }[p.varal];
+  add(g, new THREE.CylinderGeometry(0.16, 0.19, p.altura, seg), stone, 'varal', 0, y + p.altura / 2, 0, 0, seg === 4 ? Math.PI / 4 : 0, 0); y += p.altura;
+  add(g, new THREE.CylinderGeometry(0.34, 0.2, 0.42, 4), stoneL, 'capitel', 0, y + 0.21, 0, 0, Math.PI / 4, 0); y += 0.42;
+  const ch = 1.15;
+  add(g, box(0.18, ch, 0.18), stone, 'cruz', 0, y + ch / 2, 0);
+  add(g, box(0.86, 0.18, 0.18), stone, 'cruz', 0, y + ch * 0.68, 0);
+  if (p.imaxe) {
+    add(g, box(0.12, 0.42, 0.06), stoneL, 'imaxe', 0, y + ch * 0.55, 0.12);
+    add(g, box(0.5, 0.08, 0.05), stoneL, 'imaxe', 0, y + ch * 0.68, 0.12);
+    add(g, new THREE.SphereGeometry(0.065, 12, 8), stoneL, 'imaxe', 0, y + ch * 0.55 + 0.28, 0.12);
+  }
+  const alt = `Modelo 3D dun cruceiro de granito: ${p.chanzos} ${p.chanzos === 1 ? 'chanzo' : 'chanzos'} de base, un pedestal cadrado, un varal ${p.varal} de ${String(p.altura).replace('.', ',')} metros, un capitel e, no alto, unha cruz${p.imaxe ? ' cunha figura sinxela en relevo' : ''}.`;
+  return { group: g, alt };
+}
+
+function torre(p) {
+  const g = new THREE.Group();
+  const H = p.altura, s = H * 0.22, hb = H * 0.035, hm = H * 0.62;
+  const stone = mat('granito_torre', 0xb9b4a6, 0.92), stoneD = mat('granito_escuro', 0x7d7f79, 0.95);
+  const win = mat('fiestras', 0x24292b, 1), glass = mat('lanterna', 0xf3e3b0, 0.4, { emissive: 0xffc861, emissiveIntensity: 0.2 });
+  add(g, box(s * 1.35, hb, s * 1.35), stoneD, 'base', 0, hb / 2, 0);
+  add(g, box(s, hm, s), stone, 'corpo', 0, hb + hm / 2, 0);
+  add(g, box(s * 1.08, H * 0.012, s * 1.08), stone, 'corpo', 0, hb + hm + H * 0.006, 0);
+  const faces = [
+    [new THREE.Vector3(0, 0, 1), new THREE.Vector3(1, 0, 0)], [new THREE.Vector3(1, 0, 0), new THREE.Vector3(0, 0, -1)],
+    [new THREE.Vector3(0, 0, -1), new THREE.Vector3(-1, 0, 0)], [new THREE.Vector3(-1, 0, 0), new THREE.Vector3(0, 0, 1)]];
+  const up = new THREE.Vector3(0, 1, 0), segs = p.voltas * 4, dy = hm * 0.9 / segs, a = Math.atan2(dy, s), depth = s * 0.03;
+  for (let k = 0; k < segs; k++) {
+    const [nrm, t] = faces[k % 4];
+    const tp = t.clone().multiplyScalar(Math.cos(a)).addScaledVector(up, Math.sin(a));
+    const upp = t.clone().multiplyScalar(-Math.sin(a)).addScaledVector(up, Math.cos(a));
+    const m = add(g, box(Math.hypot(s, dy) + depth, H * 0.009, depth), stoneD, 'banda');
+    m.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(tp, upp, nrm));
+    m.position.copy(nrm).multiplyScalar(s / 2 + depth / 2).addScaledVector(up, hb + hm * 0.05 + (k + 0.5) * dy);
+  }
+  if (p.fiestras) {
+    for (const [nrm, t] of faces) for (let r = 0; r < 5; r++) {
+      const m = add(g, box(s * 0.06, s * 0.1, 0.08), win, 'fiestras');
+      m.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(t, up, nrm));
+      m.position.copy(nrm).multiplyScalar(s / 2 + 0.02).addScaledVector(t, (r % 2 ? 0.18 : -0.18) * s).addScaledVector(up, hb + hm * (0.12 + r * 0.18));
+    }
+  }
+  let y = hb + hm + H * 0.012;
+  add(g, new THREE.CylinderGeometry(s * 0.36, s * 0.4, H * 0.12, 8), stone, 'octogonos', 0, y + H * 0.06, 0, 0, Math.PI / 8, 0); y += H * 0.12;
+  add(g, new THREE.CylinderGeometry(s * 0.44, s * 0.44, H * 0.01, 8), stoneD, 'octogonos', 0, y + H * 0.005, 0, 0, Math.PI / 8, 0); y += H * 0.01;
+  add(g, new THREE.CylinderGeometry(s * 0.26, s * 0.3, H * 0.09, 8), stone, 'octogonos', 0, y + H * 0.045, 0, 0, Math.PI / 8, 0); y += H * 0.09;
+  add(g, new THREE.CylinderGeometry(s * 0.16, s * 0.16, H * 0.05, 16), glass, 'lanterna', 0, y + H * 0.025, 0); y += H * 0.05;
+  add(g, new THREE.SphereGeometry(s * 0.19, 20, 10, 0, Math.PI * 2, 0, Math.PI / 2), stoneD, 'lanterna', 0, y, 0);
+  const tb = new THREE.Box3().setFromObject(g); g.scale.setScalar(H / (tb.max.y - tb.min.y));
+  const alt = `Modelo 3D simplificado inspirado na Torre de Hércules: torre de pedra de base cadrada e uns ${p.altura} metros de alto, cunha banda en relevo que xira ${p.voltas} voltas arredor da fachada${p.fiestras ? ', pequenas fiestras' : ''} e dous corpos octogonais rematados nunha lanterna.`;
+  return { group: g, alt };
+}
+
+function castro(p) {
+  const g = new THREE.Group(), r = rng(p.semente), R = p.raio;
+  const grass = mat('herba', 0x6f7f45, 1), wall = mat('pedra_muralla', 0x8f8c82, 0.97), house = mat('pedra_casa', 0xa29e92, 0.95);
+  const straw = mat('colmo', 0xb9a46a, 1), dark = mat('vans', 0x2b2620, 1);
+  const top = 1.6;
+  add(g, new THREE.CylinderGeometry(R + 1.2, R + 5, top, 48), grass, 'croa', 0, top / 2, 0);
+  const N = 56;
+  for (let i = 0; i < N; i++) {
+    if (i < 2) continue;
+    const ang = (i + 0.5) / N * Math.PI * 2, h = 2.1 + r() * 0.5;
+    add(g, box(2 * Math.PI * R / N * 1.05, h, 0.9), wall, 'muralla', Math.cos(ang) * R, top + h / 2, Math.sin(ang) * R, 0, -(ang + Math.PI / 2), 0);
+  }
+  for (const i of [0, 2]) { const ang = i / N * Math.PI * 2; add(g, box(1.1, 3, 1.3), wall, 'porta', Math.cos(ang) * R, top + 1.5, Math.sin(ang) * R, 0, -(ang + Math.PI / 2), 0); }
+  const placed = [];
+  let tries = 0;
+  while (placed.length < p.casas && tries < 8000) {
+    tries++;
+    const rr = 1.7 + r() * 0.9, d = Math.sqrt(r()) * (R - rr - 1.2), an = r() * Math.PI * 2;
+    const x = Math.cos(an) * d, z = Math.sin(an) * d;
+    if (x > R - 6 && Math.abs(z) < 2) continue;
+    if (placed.some(q => Math.hypot(q.x - x, q.z - z) < q.rr + rr + 0.6)) continue;
+    placed.push({ x, z, rr });
+    const hw = 1.7, hr = 2.2 + r() * 0.5;
+    add(g, new THREE.CylinderGeometry(rr, rr * 1.04, hw, 20), house, 'vivendas', x, top + hw / 2, z);
+    add(g, new THREE.ConeGeometry(rr + 0.4, hr, 20), straw, 'cubertas', x, top + hw + hr / 2, z);
+    const da = r() * Math.PI * 2;
+    add(g, box(0.7, 1.2, 0.25), dark, 'vivendas', x + Math.cos(da) * rr, top + 0.6, z + Math.sin(da) * rr, 0, -(da + Math.PI / 2), 0);
+  }
+  const alt = `Modelo 3D dun castro: unha croa elevada e herbosa rodeada por unha muralla circular de pedra duns ${Math.round(R * 2)} metros de diámetro, cunha porta, e ${placed.length} vivendas circulares de pedra con cubertas cónicas de colmo.`;
+  return { group: g, alt };
+}
+
+function petroglifo(p) {
+  const g = new THREE.Group(), r = rng(p.semente);
+  const rock = mat('rocha', 0x8d8b80, 0.97), cut = mat('gravados', 0x55534b, 1);
+  const geo = new THREE.SphereGeometry(1, 64, 32), pos = geo.attributes.position, v = new THREE.Vector3();
+  const waves = Array.from({ length: 6 }, () => ({ ax: r() * 2 - 1, ay: r() * 2 - 1, az: r() * 2 - 1, f: 1.5 + r() * 3, ph: r() * 6.28, amp: 0.03 + r() * 0.05 }));
+  const cap = 0.32;
+  for (let i = 0; i < pos.count; i++) {
+    v.fromBufferAttribute(pos, i);
+    let d = 1; for (const w of waves) d += w.amp * Math.sin(w.f * (v.x * w.ax + v.y * w.ay + v.z * w.az) + w.ph);
+    v.multiplyScalar(d); v.x *= 1.6; v.z *= 1.2; v.y *= 0.55;
+    if (v.y > cap) v.y = cap + (v.y - cap) * 0.06;
+    if (v.y < -0.3) v.y = -0.3;
+    pos.setXYZ(i, v.x, v.y, v.z);
+  }
+  geo.computeVertexNormals(); geo.computeBoundingBox();
+  const lift = -geo.boundingBox.min.y, lenX = geo.boundingBox.max.x - geo.boundingBox.min.x;
+  add(g, geo, rock, 'rocha', 0, lift, 0);
+  const topY = cap + lift;
+  const outer = 0.06 + (p.aneis - 1) * 0.07, centres = [];
+  for (let t = 0; centres.length < p.motivos && t < 500; t++) {
+    const x = (r() * 2 - 1) * (0.78 - outer * 0.5), z = (r() * 2 - 1) * (0.5 - outer * 0.4);
+    if (centres.some(c => Math.hypot(c.x - x, c.z - z) < outer * 2 + 0.12)) continue;
+    centres.push({ x, z });
+  }
+  for (const c of centres) {
+    add(g, new THREE.CylinderGeometry(0.035, 0.035, 0.03, 16), cut, 'covina', c.x, topY + 0.005, c.z);
+    for (let k = 0; k < p.aneis; k++) add(g, new THREE.TorusGeometry(0.06 + k * 0.07, 0.022, 8, 48), cut, 'aneis', c.x, topY, c.z, Math.PI / 2, 0, 0);
+    if (p.saida) { const an = r() * Math.PI * 2, len = 0.35; add(g, box(len, 0.03, 0.04), cut, 'saida', c.x + Math.cos(an) * (outer + len / 2 - 0.02), topY + 0.005, c.z - Math.sin(an) * (outer + len / 2 - 0.02), 0, an, 0); }
+  }
+  g.scale.setScalar(p.tamano / lenX);
+  const alt = `Modelo 3D dun petróglifo: unha rocha de granito de superficie superior chá, duns ${String(p.tamano).replace('.', ',')} metros de longo, con ${centres.length} ${centres.length === 1 ? 'combinación circular gravada' : 'combinacións circulares gravadas'} de ${p.aneis} ${p.aneis === 1 ? 'anel' : 'aneis'} concéntricos arredor dunha coviña${p.saida ? ' e un suco que sae cara a fóra' : ''}.`;
+  return { group: g, alt };
+}
+
+const DEFS = {
+  horreo: { nome: 'Hórreo', fn: horreo, aviso: 'Modelo xenérico de hórreo galego.', params: [
+    { k: 'tramos', l: 'Tramos', t: 'range', min: 2, max: 6, step: 1, v: 3 },
+    { k: 'pes', l: 'Altura dos pés (m)', t: 'range', min: 0.8, max: 1.8, step: 0.1, v: 1.2 },
+    { k: 'caixa', l: 'Caixa', t: 'sel', o: [['madeira', 'Madeira'], ['pedra', 'Pedra']], v: 'madeira' },
+    { k: 'remates', l: 'Cruz e pináculo', t: 'chk', v: true }],
+    partes: [
+      ['pes', 'Pés', 'Columnas de pedra que elevan o hórreo do chan para afastar a humidade e os animais.'],
+      ['tornarratos', 'Tornarratos', 'Lousas planas sobre os pés que impiden que os ratos suban ao celeiro.'],
+      ['solleira', 'Solleira', 'Base de pedra sobre a que se levanta a caixa.'],
+      ['caixa', 'Caixa', 'Corpo onde se garda o gran. As fendas deixan pasar o aire para que seque.'],
+      ['pinches', 'Pinches', 'Paredes dos extremos, rematadas en triángulo.'],
+      ['tellado', 'Tellado', 'Cuberta a dúas augas que protexe o gran da choiva.'],
+      ['cruz', 'Cruz', 'Remate dun dos extremos do tellado.'],
+      ['pinaculo', 'Pináculo', 'Remate do outro extremo do tellado.']] },
+  cruceiro: { nome: 'Cruceiro', fn: cruceiro, aviso: 'Modelo xenérico de cruceiro.', params: [
+    { k: 'chanzos', l: 'Chanzos', t: 'range', min: 1, max: 4, step: 1, v: 3 },
+    { k: 'altura', l: 'Altura do varal (m)', t: 'range', min: 2, max: 4.5, step: 0.1, v: 3.2 },
+    { k: 'varal', l: 'Sección do varal', t: 'sel', o: [['octogonal', 'Octogonal'], ['cadrado', 'Cadrada'], ['redondo', 'Redonda']], v: 'octogonal' },
+    { k: 'imaxe', l: 'Figura en relevo', t: 'chk', v: true }],
+    partes: [
+      ['plataforma', 'Plataforma', 'Chanzos de pedra que elevan o conxunto.'],
+      ['pedestal', 'Pedestal', 'Bloque de pedra que sostén o varal.'],
+      ['varal', 'Varal', 'Columna longa, a miúdo de sección octogonal.'],
+      ['capitel', 'Capitel', 'Peza que remata o varal e sostén a cruz.'],
+      ['cruz', 'Cruz', 'Remate superior do cruceiro.'],
+      ['imaxe', 'Figura', 'Moitos cruceiros levan imaxes talladas na cruz.']] },
+  torre: { nome: 'Torre', fn: torre, aviso: 'Inspirada na Torre de Hércules; proporcións aproximadas, non é unha reprodución fiel.', params: [
+    { k: 'altura', l: 'Altura (m)', t: 'range', min: 30, max: 60, step: 1, v: 55 },
+    { k: 'voltas', l: 'Voltas da banda', t: 'range', min: 2, max: 4, step: 1, v: 3 },
+    { k: 'fiestras', l: 'Fiestras', t: 'chk', v: true }],
+    partes: [
+      ['base', 'Base', 'Plataforma sobre a que se levanta a torre.'],
+      ['corpo', 'Corpo principal', 'Corpo de base cadrada que envolve o núcleo romano.'],
+      ['banda', 'Banda en relevo', 'Franxa que xira arredor da fachada.'],
+      ['fiestras', 'Fiestras', 'Pequenos vans que dan luz ao interior.'],
+      ['octogonos', 'Corpos octogonais', 'Remates superiores de oito lados.'],
+      ['lanterna', 'Lanterna', 'Onde está a luz do faro. Baixa a hora do día para vela acesa.']] },
+  castro: { nome: 'Castro', fn: castro, aviso: 'Recreación xenérica dun castro; non representa ningún xacemento concreto.', params: [
+    { k: 'casas', l: 'Vivendas', t: 'range', min: 3, max: 20, step: 1, v: 10 },
+    { k: 'raio', l: 'Raio da muralla (m)', t: 'range', min: 8, max: 20, step: 1, v: 12 },
+    { k: 'semente', l: 'Variante', t: 'range', min: 1, max: 99, step: 1, v: 7 }],
+    partes: [
+      ['croa', 'Croa', 'Parte alta e chá do castro, onde se levantan as vivendas.'],
+      ['muralla', 'Muralla', 'Muro de pedra que rodea e defende o poboado.'],
+      ['porta', 'Porta', 'Entrada ao recinto amurallado.'],
+      ['vivendas', 'Vivendas', 'Casas de planta circular feitas de pedra.'],
+      ['cubertas', 'Cubertas', 'Tellados cónicos de colmo (palla).']] },
+  petroglifo: { nome: 'Petróglifo', fn: petroglifo, aviso: 'Motivos xenéricos; non reproduce ningunha estación concreta.', params: [
+    { k: 'motivos', l: 'Combinacións circulares', t: 'range', min: 1, max: 3, step: 1, v: 2 },
+    { k: 'aneis', l: 'Aneis por motivo', t: 'range', min: 1, max: 5, step: 1, v: 3 },
+    { k: 'saida', l: 'Suco de saída', t: 'chk', v: true },
+    { k: 'tamano', l: 'Lonxitude da rocha (m)', t: 'range', min: 1, max: 4, step: 0.1, v: 2.5 },
+    { k: 'semente', l: 'Variante', t: 'range', min: 1, max: 99, step: 1, v: 4 }],
+    partes: [
+      ['rocha', 'Rocha', 'Afloramento de granito ao aire libre.'],
+      ['aneis', 'Aneis', 'Círculos concéntricos gravados na pedra.'],
+      ['covina', 'Coviña', 'Pequena cavidade no centro dos aneis.'],
+      ['saida', 'Suco de saída', 'Liña que parte dos aneis cara a fóra.']] }
+};
+function buildModel(type, params) {
+  const d = DEFS[type], { group, alt } = d.fn(params);
+  const out = consolidate(group);
+  out.name = d.nome; out.scale.copy(group.scale);
+  return { group: out, alt };
+}
+// ===== fin dos xeradores =====
+
+{
+const $ = s => document.querySelector(s);
+const fmt = (n, d = 2) => n.toLocaleString(['gl-ES', 'es-ES'], { maximumFractionDigits: d });
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const state = { type: 'horreo', params: {}, scene: 'paisaxe', hour: 13, cm: 25, sel: null, custom: null, customName: '', customSize: 0, customFix: false };
+for (const t in DEFS) state.params[t] = Object.fromEntries(DEFS[t].params.map(p => [p.k, p.v]));
+
+const view = $('#view'), canvas = $('#c'), photo = $('#photo');
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, preserveDrawingBuffer: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.outputColorSpace = THREE.SRGBColorSpace; renderer.toneMapping = THREE.ACESFilmicToneMapping;
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(40, 1, 0.01, 3000);
+const controls = new OrbitControls(camera, canvas);
+controls.enableDamping = true; controls.maxPolarAngle = Math.PI * 0.495; controls.autoRotateSpeed = 1.2;
+const hemi = new THREE.HemisphereLight(0xffffff, 0x4a4636, 0.8);
+const sun = new THREE.DirectionalLight(0xffffff, 2.2);
+sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.02;
+scene.add(hemi, sun, sun.target);
+const stage = new THREE.Group(); scene.add(stage);
+
+const ground = new THREE.Mesh(new THREE.CircleGeometry(1, 64), new THREE.MeshStandardMaterial({ color: 0x8e9b70, roughness: 1 }));
+ground.rotation.x = -Math.PI / 2; ground.receiveShadow = true; scene.add(ground);
+const table = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.04, 1), new THREE.MeshStandardMaterial({ color: 0x9b6b43, roughness: 0.7 }));
+table.position.y = -0.02; table.receiveShadow = true; scene.add(table);
+const shadowOnly = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.ShadowMaterial({ opacity: 0.38 }));
+shadowOnly.rotation.x = -Math.PI / 2; shadowOnly.receiveShadow = true; scene.add(shadowOnly);
+const refMat = new THREE.MeshStandardMaterial({ color: 0x2f5560, roughness: 0.8 });
+const person = new THREE.Group();
+person.add(new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.2, 1.45, 20), refMat), new THREE.Mesh(new THREE.SphereGeometry(0.12, 20, 12), refMat));
+person.children[0].position.y = 0.725; person.children[1].position.y = 1.58;
+const cupMat = new THREE.MeshStandardMaterial({ color: 0xf4f1ea, roughness: 0.4 });
+const cup = new THREE.Group();
+cup.add(new THREE.Mesh(new THREE.CylinderGeometry(0.042, 0.036, 0.095, 32), cupMat), new THREE.Mesh(new THREE.TorusGeometry(0.025, 0.007, 10, 24), cupMat));
+cup.children[0].position.y = 0.0475; cup.children[1].position.set(0.045, 0.05, 0);
+for (const o of [person, cup]) { o.traverse(m => { m.castShadow = true; }); scene.add(o); }
+
+const orig = new WeakMap(), tactileMat = new THREE.MeshStandardMaterial({ color: 0xf1efe9, roughness: 0.75 }), hlCache = new Map();
+const hl = m => { if (!hlCache.has(m)) { const c = m.clone(); c.emissive = new THREE.Color(0xe3b52c); c.emissiveIntensity = 0.45; hlCache.set(m, c); } return hlCache.get(m); };
+const mapMat = (m, f) => Array.isArray(m) ? m.map(f) : f(m);
+let model = new THREE.Group(), size = new THREE.Vector3(1, 1, 1), center = new THREE.Vector3(), minY = 0;
+
+function applyMats() {
+  model.traverse(o => {
+    if (!o.isMesh) return;
+    const base = $('#tactil').checked ? mapMat(orig.get(o), () => tactileMat) : orig.get(o);
+    o.material = state.sel && o.userData.part === state.sel ? mapMat(base, hl) : base;
+  });
+}
+function measure() {
+  const b = new THREE.Box3().setFromObject(model);
+  if (b.isEmpty()) { size.set(1, 1, 1); center.set(0, 0, 0); minY = 0; return; }
+  b.getSize(size); b.getCenter(center); minY = b.min.y;
+}
+function layout() {
+  model.updateMatrixWorld(true); measure();
+  const s = state.scene, maxD = Math.max(size.x, size.y, size.z, 0.001);
+  const k = s === 'paisaxe' ? 1 : (state.cm / 100) / maxD;
+  stage.scale.setScalar(k); stage.position.set(-center.x * k, 0, -center.z * k);
+  const W = size.x * k, D = size.z * k, Hh = size.y * k, R = Math.max(W, D, Hh);
+  ground.visible = s === 'paisaxe'; table.visible = s === 'mesa'; shadowOnly.visible = s === 'foto';
+  ground.scale.setScalar(Math.max(R * 6, 12)); shadowOnly.scale.setScalar(Math.max(R * 4, 1));
+  const ref = $('#ref').checked;
+  person.visible = ref && s === 'paisaxe'; cup.visible = ref && s !== 'paisaxe';
+  person.position.set(W / 2 + Math.max(0.8, R * 0.08), 0, 0);
+  cup.position.set(W / 2 + 0.09, 0, D * 0.15);
+  photo.style.display = s === 'foto' && photo.src ? 'block' : 'none';
+  const extra = person.visible ? Math.max(0.8, R * 0.08) + 0.4 : cup.visible ? 0.14 : 0;
+  const vf = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)), hSpan = Math.max(Hh, s === 'paisaxe' ? 1.8 : 0.05), wSpan = Math.max(W + extra * 2, D);
+  const span = Math.max(R, s === 'paisaxe' ? 1.9 : 0.05);
+  const dist = Math.max(hSpan * 0.7 / vf, wSpan * 0.6 / (vf * camera.aspect)) + Math.max(W, D) * 0.45;
+  const tgtY = s === 'paisaxe' ? Math.max(Hh * 0.42, 0.85) : Hh * 0.45;
+  controls.target.set(extra * 0.5, tgtY, 0);
+  const dir = new THREE.Vector3(0.6, s === 'paisaxe' ? 0.36 : 0.62, 0.76).normalize();
+  camera.position.copy(controls.target).addScaledVector(dir, dist);
+  camera.near = Math.max(0.005, dist / 400); camera.far = dist * 40; camera.updateProjectionMatrix();
+  controls.minDistance = span * 0.25; controls.maxDistance = dist * 4;
+  const sc = sun.shadow.camera, e = span * 1.25;
+  sc.left = -e; sc.right = e; sc.top = e; sc.bottom = -e; sc.near = 0.01; sc.far = dist * 6; sc.updateProjectionMatrix();
+  light();
+}
+function light() {
+  const h = state.hour, t = (h - 6) / 14, night = h < 6.5 || h > 19.5;
+  const el = Math.max(0.05, Math.sin(Math.min(Math.max(t, 0), 1) * Math.PI)) * 1.19;
+  const se = Math.sin(el), maxD = Math.max(size.x, size.y, size.z) * stage.scale.x;
+  const dir = new THREE.Vector3(Math.cos(Math.PI * t), Math.tan(el) * 0.9, 0.45).normalize();
+  sun.target.position.copy(controls.target); sun.position.copy(controls.target).addScaledVector(dir, Math.max(maxD, 1) * 3);
+  sun.intensity = night ? 0.12 : 0.5 + 2.1 * se; hemi.intensity = night ? 0.22 : 0.45 + 0.5 * se;
+  sun.color.set(0xffb070).lerp(new THREE.Color(0xfff4e6), Math.min(1, se * 1.6));
+  const sky = night ? new THREE.Color(0x0d1a2b) : new THREE.Color(0xeea06a).lerp(new THREE.Color(0x9fc9e4), Math.min(1, se * 2.2));
+  scene.background = state.scene === 'paisaxe' ? sky : state.scene === 'mesa' ? new THREE.Color(night ? 0x2a2623 : 0xe6e0d6) : null;
+  scene.fog = state.scene === 'paisaxe' ? new THREE.Fog(sky, maxD * 6 + 20, maxD * 14 + 60) : null;
+  if (MATS.lanterna) MATS.lanterna.emissiveIntensity = night ? 3 : 0.2;
+  $('#hourOut').textContent = `${String(Math.floor(h)).padStart(2, '0')}:${h % 1 ? '30' : '00'}`;
+}
+
+function setModel(g) {
+  if (model.userData.gen) model.traverse(o => { if (o.isMesh) o.geometry.dispose(); });
+  stage.clear(); model = g; stage.add(model);
+  model.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; if (!orig.has(o)) orig.set(o, o.material); } });
+  state.sel = null; applyMats(); layout(); renderParts(); checks(); caption();
+  $('#empty').style.display = state.type === 'custom' && !state.custom ? 'grid' : 'none';
+}
+function rebuild() {
+  if (state.type === 'custom') { setModel(state.custom || new THREE.Group()); $('#alt').value = state.custom ? `Modelo 3D de ${state.customName}: describe a forma xeral, o material, as cores e o tamaño real.` : ''; return; }
+  const { group, alt } = buildModel(state.type, state.params[state.type]);
+  group.userData.gen = true; setModel(group); $('#alt').value = alt;
+}
+
+function renderParams() {
+  const box = $('#params'), t = state.type;
+  $('#aviso').textContent = t === 'custom' ? 'Revisa modelos de Sketchfab, Meshy, Tripo ou dun escaneo antes de publicalos.' : DEFS[t].aviso + ' Xerado por procedementos para fins educativos.';
+  if (t === 'custom') {
+    $('#parTitle').textContent = 'O teu ficheiro';
+    box.innerHTML = `<label class="drop" id="drop"><span>Arrastra aquí un ficheiro .glb ou toca para escollelo</span><input type="file" id="glbIn" accept=".glb,.gltf,model/gltf-binary" class="sr"></label>
+      <button id="fix">Apoiar no chan e centrar</button><p class="small" id="fileMsg">Os ficheiros con compresión Draco non se poden abrir aquí: descomprímeos antes en gltf.report.</p>`;
+    const drop = $('#drop');
+    $('#glbIn').addEventListener('change', e => e.target.files[0] && loadGLB(e.target.files[0]));
+    drop.addEventListener('dragover', e => { e.preventDefault(); drop.classList.add('on'); });
+    drop.addEventListener('dragleave', () => drop.classList.remove('on'));
+    drop.addEventListener('drop', e => { e.preventDefault(); drop.classList.remove('on'); e.dataTransfer.files[0] && loadGLB(e.dataTransfer.files[0]); });
+    $('#fix').addEventListener('click', () => { if (!state.custom) return; model.updateMatrixWorld(true); measure(); model.position.x -= center.x; model.position.z -= center.z; model.position.y -= minY; model.updateMatrixWorld(true); layout(); checks(); });
+    return;
+  }
+  $('#parTitle').textContent = 'Parámetros';
+  const P = state.params[t];
+  box.innerHTML = DEFS[t].params.map(p => p.t === 'range'
+    ? `<label><span class="row"><span>${p.l}</span><output id="o_${p.k}">${fmt(P[p.k])}</output></span><input type="range" data-k="${p.k}" min="${p.min}" max="${p.max}" step="${p.step}" value="${P[p.k]}"></label>`
+    : p.t === 'sel' ? `<label>${p.l}<select data-k="${p.k}">${p.o.map(([v, l]) => `<option value="${v}"${P[p.k] === v ? ' selected' : ''}>${l}</option>`).join('')}</select></label>`
+    : `<label class="tog"><input type="checkbox" data-k="${p.k}"${P[p.k] ? ' checked' : ''}> ${p.l}</label>`).join('');
+  let tm;
+  box.querySelectorAll('[data-k]').forEach(el => el.addEventListener('input', () => {
+    const k = el.dataset.k;
+    P[k] = el.type === 'checkbox' ? el.checked : el.type === 'range' ? Number(el.value) : el.value;
+    if (el.type === 'range') $('#o_' + k).textContent = fmt(P[k]);
+    clearTimeout(tm); tm = setTimeout(rebuild, el.type === 'range' ? 60 : 0);
+  }));
+}
+function partList() {
+  if (state.type !== 'custom') return DEFS[state.type].partes.filter(([k]) => model.children.some(m => m.userData.part === k));
+  const seen = new Set(), out = [];
+  model.traverse(o => { if (o.isMesh && !seen.has(o.userData.part) && out.length < 40) { seen.add(o.userData.part); out.push([o.userData.part, o.userData.part, '']); } });
+  return out;
+}
+function renderParts() {
+  const list = partList();
+  $('#parts').innerHTML = list.length ? list.map(([k, n]) => `<button data-part="${esc(k)}" aria-pressed="${state.sel === k}">${esc(n)}</button>`).join('') : '<p class="small">Sen partes.</p>';
+  $('#parts').querySelectorAll('button').forEach(b => b.addEventListener('click', () => select(state.sel === b.dataset.part ? null : b.dataset.part)));
+}
+function select(k) { state.sel = k; applyMats(); caption(); $('#parts').querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', b.dataset.part === k)); }
+function caption() {
+  const cap = $('#cap');
+  if (!state.sel) { cap.textContent = state.type === 'custom' && !state.custom ? 'Sen modelo cargado.' : 'Toca unha parte do modelo para ver como se chama.'; return; }
+  const e = state.type === 'custom' ? [state.sel, state.sel, 'Malla do ficheiro.'] : DEFS[state.type].partes.find(p => p[0] === state.sel);
+  cap.innerHTML = `<b>${esc(e[1])}</b>${esc(e[2])}`;
+}
+
+let glbBytes = null, sizeTimer;
+function exportable() {
+  const c = model.clone(true), src = [];
+  model.traverse(o => { if (o.isMesh) src.push(o); });
+  let i = 0; c.traverse(o => { if (o.isMesh) o.material = orig.get(src[i++]) || o.material; });
+  return c;
+}
+function stats() {
+  let tris = 0, meshes = 0; const tex = new Set();
+  model.traverse(o => {
+    if (!o.isMesh) return; meshes++;
+    const g = o.geometry; tris += (g.index ? g.index.count : g.attributes.position.count) / 3;
+    for (const m of [].concat(orig.get(o))) for (const k of ['map', 'normalMap', 'roughnessMap', 'metalnessMap', 'aoMap', 'emissiveMap']) if (m && m[k]) tex.add(m[k]);
+  });
+  let maxTex = 0; tex.forEach(t => { const im = t.image; if (im) maxTex = Math.max(maxTex, im.width || 0, im.height || 0); });
+  return { tris: Math.round(tris), meshes, tex: tex.size, maxTex };
+}
+function checks() {
+  const s = stats(), maxD = Math.max(size.x, size.y, size.z), has = model.children.length > 0;
+  const rows = [];
+  if (!has) { $('#checks').innerHTML = '<li class="n"><span>Carga un modelo para revisalo.</span><span></span></li>'; return; }
+  rows.push([s.tris <= 100000 ? '' : 'w', 'Triángulos', fmt(s.tris, 0) + (s.tris > 100000 ? ' (reduce)' : '')]);
+  rows.push(['', 'Dimensións (L × A × F)', `${fmt(size.x)} × ${fmt(size.y)} × ${fmt(size.z)} m`]);
+  rows.push([maxD > 0.05 && maxD < 500 ? '' : 'w', 'Escala', maxD > 500 ? 'enorme: revisa as unidades' : maxD < 0.05 ? 'diminuta: revisa as unidades' : 'razoable']);
+  rows.push([Math.abs(minY) < Math.max(0.01, maxD * 0.005) ? '' : 'w', 'Base no chan', Math.abs(minY) < Math.max(0.01, maxD * 0.005) ? 'si' : `non (y mín. ${fmt(minY)} m)`]);
+  if (state.type === 'custom') {
+    rows.push([s.maxTex <= 2048 ? '' : 'w', 'Texturas', s.tex ? `${s.tex}, máx. ${s.maxTex} px` : 'ningunha']);
+    rows.push([state.customSize <= 10e6 ? '' : 'w', 'Ficheiro orixinal', fmt(state.customSize / 1048576, 1) + ' MB']);
+  }
+  rows.push([glbBytes === null ? 'n' : glbBytes <= 10e6 ? '' : 'w', 'Peso do GLB exportado', glbBytes === null ? 'calculando…' : fmt(glbBytes / 1048576, 2) + ' MB']);
+  $('#checks').innerHTML = rows.map(([c, l, v]) => `<li class="${c}"><span>${esc(l)}</span><span>${esc(v)}</span></li>`).join('');
+  glbBytes = null; clearTimeout(sizeTimer);
+  sizeTimer = setTimeout(async () => { try { const b = await new GLTFExporter().parseAsync(exportable(), { binary: true }); glbBytes = b.byteLength; const last = $('#checks').lastElementChild; if (last) { last.className = glbBytes <= 10e6 ? '' : 'w'; last.lastElementChild.textContent = fmt(glbBytes / 1048576, 2) + ' MB'; } } catch (e) { } }, 450);
+}
+
+async function loadGLB(file) {
+  const fm = $('#fileMsg');
+  if (!/\.(glb|gltf)$/i.test(file.name)) { fm.textContent = 'Só se poden abrir ficheiros .glb ou .gltf autocontidos.'; return; }
+  fm.textContent = 'Abrindo…';
+  try {
+    const buf = await file.arrayBuffer(), loader = new GLTFLoader(); loader.setMeshoptDecoder(MeshoptDecoder);
+    const cib = self.createImageBitmap; let p;
+    try { self.createImageBitmap = undefined; p = new Promise((res, rej) => loader.parse(buf, '', res, rej)); } finally { self.createImageBitmap = cib; }
+    const gltf = await p, g = new THREE.Group(); g.add(gltf.scene);
+    let i = 0; g.traverse(o => { if (o.isMesh) o.userData.part = o.name || `Malla ${++i}`; });
+    state.custom = g; state.customName = file.name.replace(/\.(glb|gltf)$/i, ''); state.customSize = file.size;
+    fm.textContent = `Aberto: ${file.name}`; rebuild();
+  } catch (e) {
+    fm.textContent = /draco/i.test(String(e && e.message)) ? 'Este ficheiro usa compresión Draco. Ábreo en gltf.report e expórtao sen Draco.' : 'Non se puido abrir o ficheiro. Comproba que é un .glb válido.';
+  }
+}
+
+let dlP = null;
+const NATIVE_DL = true;
+const nativeDl = { save: async ({ filename, data }) => { const blob = data instanceof Blob ? data : new Blob([data]); const url = URL.createObjectURL(blob); const a = document.createElement('a'); a.href = url; a.download = filename; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 5000); return { status: 'saved' }; } };
+const getDl = () => { if (NATIVE_DL) return Promise.resolve(nativeDl); if (!dlP && window.claude && window.claude.use) dlP = window.claude.use('downloads'); return dlP || Promise.resolve(null); };
+const slug = () => (state.type === 'custom' ? state.customName : state.type).normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'modelo';
+const nome = () => state.type === 'custom' ? state.customName : DEFS[state.type].nome;
+function pageHtml(file) {
+  const alt = esc($('#alt').value.trim()), n = esc(nome());
+  const partes = partList().filter(p => p[2]).map(p => `    <li><strong>${esc(p[1])}:</strong> ${esc(p[2])}</li>`).join('\n');
+  return `<!doctype html>
+<html lang="gl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>${n} en realidade aumentada</title>
+  <script type="module" src="https://unpkg.com/@google/model-viewer/dist/model-viewer.min.js"><\/script>
+  <style>
+    body { font-family: system-ui, sans-serif; font-size: 1.2rem; line-height: 1.5; margin: 0 auto; padding: 1rem; max-width: 40rem; }
+    model-viewer { width: 100%; height: 60vh; background: #eeeeee; border-radius: 12px; }
+    button, audio { font-size: 1.2rem; width: 100%; margin-top: 1rem; }
+  </style>
+</head>
+<body>
+  <h1>${n}</h1>
+  <model-viewer src="${file}" alt="${alt}" ar ar-modes="webxr scene-viewer quick-look" ar-scale="auto" camera-controls touch-action="pan-y" shadow-intensity="1">
+    <button slot="ar-button">Ver na miña mesa (RA)</button>
+  </model-viewer>
+  <!-- Audiodescrición: sube o teu MP3 e quita os comentarios
+  <h2>Escoita a audiodescrición</h2>
+  <audio controls preload="none" src="audiodescricion.mp3"></audio>
+  <details><summary>Ler a transcrición</summary><p>Texto do audio.</p></details>
+  -->
+${partes ? `  <h2>Partes</h2>\n  <ul>\n${partes}\n  </ul>\n` : ''}  <p><small>Modelo 3D: ${state.type === 'custom' ? 'indica aquí a autoría e a licenza.' : 'xerado co Obradoiro 3D do patrimonio; modelo xenérico e simplificado.'}</small></p>
+</body>
+</html>
+`;
+}
+function readme(file, stl) {
+  return `PAQUETE RA – ${nome()}
+
+Contido
+- ${file}: modelo 3D para realidade aumentada (MyWebAR, Assemblr EDU, model-viewer).
+- ${stl}: o mesmo modelo para imprimir en 3D a peza táctil. Medida maior: 120 mm.
+- index.html: páxina con model-viewer lista para publicar.
+- LEME.txt: este ficheiro.
+
+Publicar en GitHub Pages
+1. Crea un repositorio público en github.com.
+2. Sube index.html e ${file} (Add file > Upload files).
+3. Settings > Pages > Deploy from a branch > main / (root) > Save.
+4. Abre https://o-teu-usuario.github.io/nome-do-repositorio/ e xera o QR desa dirección.
+
+Usar en MyWebAR ou Assemblr EDU
+Sube ${file} ao editor, axusta o tamaño e publica.
+
+Texto alternativo
+${$('#alt').value.trim()}
+
+Aviso
+${state.type === 'custom' ? 'Revisa a autoría e a licenza do modelo orixinal antes de publicalo.' : DEFS[state.type].aviso + ' Xerado por procedementos para fins educativos; non é unha reprodución fiel.'}
+`;
+}
+async function pack() {
+  const msg = $('#msg'), btn = $('#pack');
+  if (!model.children.length) { msg.textContent = 'Primeiro carga ou xera un modelo.'; return; }
+  btn.disabled = true; msg.textContent = 'Preparando o paquete…';
+  try {
+    const dl = await getDl();
+    if (!dl) { msg.textContent = 'As descargas non están dispoñibles nesta vista. Abre a páxina en claude.ai nun navegador.'; return; }
+    const base = slug(), file = base + '.glb', stl = base + '.stl';
+    const glb = await new GLTFExporter().parseAsync(exportable(), { binary: true });
+    const c = exportable(); measure();
+    c.scale.multiplyScalar(120 / Math.max(size.x, size.y, size.z)); c.position.multiplyScalar(120 / Math.max(size.x, size.y, size.z)); c.updateMatrixWorld(true);
+    const stlData = new STLExporter().parse(c, { binary: true });
+    const zip = new JSZip();
+    zip.file(file, glb); zip.file(stl, stlData.buffer); zip.file('index.html', pageHtml(file)); zip.file('LEME.txt', readme(file, stl));
+    const blob = await zip.generateAsync({ type: 'blob' });
+    await dl.save({ filename: base + '-paquete-ra.zip', data: blob });
+    msg.textContent = 'Paquete descargado.';
+  } catch (e) {
+    const code = e && e.code;
+    msg.textContent = code === 'declined' ? 'Descarga cancelada.' : code === 'host_unavailable' ? 'Esta app non pode gardar ficheiros: abre a páxina nun navegador ou nun ordenador.' : code === 'rate_limited' ? 'Agarda un momento e téntao de novo.' : 'Non se puido preparar o paquete.';
+  } finally { btn.disabled = false; }
+}
+async function shot() {
+  const msg = $('#msg');
+  try {
+    const dl = await getDl();
+    if (!dl) { msg.textContent = 'As descargas non están dispoñibles nesta vista.'; return; }
+    renderer.render(scene, camera);
+    let src = renderer.domElement;
+    if (state.scene === 'foto' && photo.src) {
+      const W = src.width, H = src.height, cv = document.createElement('canvas'); cv.width = W; cv.height = H;
+      const x = cv.getContext('2d'), k = Math.max(W / photo.naturalWidth, H / photo.naturalHeight);
+      x.drawImage(photo, (W - photo.naturalWidth * k) / 2, (H - photo.naturalHeight * k) / 2, photo.naturalWidth * k, photo.naturalHeight * k);
+      x.drawImage(src, 0, 0); src = cv;
+    }
+    const blob = await new Promise(r => src.toBlob(r, 'image/png'));
+    await dl.save({ filename: slug() + '-captura.png', data: blob });
+    msg.textContent = 'Captura gardada.';
+  } catch (e) { msg.textContent = e && e.code === 'declined' ? 'Captura cancelada.' : 'Non se puido gardar a captura.'; }
+}
+
+const notes = { paisaxe: 'Paisaxe: o modelo a tamaño real, coa persoa como referencia de escala.', mesa: 'Mesa: así se vería en realidade aumentada sobre unha mesa. Axusta o tamaño e compara coa cunca.', foto: 'A túa foto: o modelo sobre a imaxe que escollas. Xira e achega a vista ata que encaixe e move a hora para que a sombra coincida.' };
+function setScene(s) {
+  state.scene = s;
+  document.querySelectorAll('[data-scene]').forEach(b => b.setAttribute('aria-pressed', b.dataset.scene === s));
+  $('#cmWrap').hidden = s === 'paisaxe'; $('#refLbl').textContent = s === 'paisaxe' ? 'Persoa de 1,70 m' : 'Cunca de café';
+  $('#sceneNote').textContent = notes[s]; layout();
+}
+document.querySelectorAll('[data-scene]').forEach(b => b.addEventListener('click', () => { if (b.dataset.scene === 'foto' && (!photo.src || state.scene === 'foto')) $('#photoIn').click(); setScene(b.dataset.scene); }));
+$('#photoIn').addEventListener('change', e => { const f = e.target.files[0]; if (!f) return; photo.onload = () => setScene('foto'); photo.src = URL.createObjectURL(f); });
+$('#cm').addEventListener('input', e => { state.cm = Number(e.target.value); $('#cmOut').textContent = state.cm + ' cm'; layout(); });
+$('#hour').addEventListener('input', e => { state.hour = Number(e.target.value); light(); });
+$('#ref').addEventListener('change', layout);
+$('#spin').addEventListener('change', e => { controls.autoRotate = e.target.checked; });
+$('#tactil').addEventListener('change', applyMats);
+$('#shot').addEventListener('click', shot);
+$('#pack').addEventListener('click', pack);
+$('#copyAlt').addEventListener('click', async () => { try { await navigator.clipboard.writeText($('#alt').value); $('#copyAlt').textContent = 'Copiado'; } catch (e) { $('#alt').select(); $('#copyAlt').textContent = 'Seleccionado: copia co teclado'; } setTimeout(() => { $('#copyAlt').textContent = 'Copiar'; }, 2000); });
+function setType(t) {
+  state.type = t; document.querySelectorAll('[data-type]').forEach(b => b.setAttribute('aria-pressed', b.dataset.type === t));
+  renderParams(); rebuild();
+}
+document.querySelectorAll('[data-type]').forEach(b => b.addEventListener('click', () => setType(b.dataset.type)));
+
+const ray = new THREE.Raycaster(), ndc = new THREE.Vector2(); let down = null;
+canvas.addEventListener('pointerdown', e => { down = [e.clientX, e.clientY]; controls.autoRotate = false; });
+canvas.addEventListener('pointerup', e => {
+  if ($('#spin').checked) controls.autoRotate = true;
+  if (!down || Math.hypot(e.clientX - down[0], e.clientY - down[1]) > 6) return;
+  const r = canvas.getBoundingClientRect(); ndc.set((e.clientX - r.left) / r.width * 2 - 1, -(e.clientY - r.top) / r.height * 2 + 1);
+  ray.setFromCamera(ndc, camera); const hit = ray.intersectObject(model, true)[0];
+  select(hit ? hit.object.userData.part : null);
+});
+const ro = new ResizeObserver(() => { const w = view.clientWidth, h = view.clientHeight; renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); layout(); });
+ro.observe(view);
+renderer.setAnimationLoop(() => { controls.update(); renderer.render(scene, camera); });
+setType('horreo');
+setTimeout(async () => { if (!(await getDl())) { $('#msg').textContent = 'Nesta vista non se poden descargar ficheiros; ábrea en claude.ai para descargar o paquete.'; } }, 1500);
+}
+</script>
+</body>
+</html>
